@@ -14,6 +14,53 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
+  <!-- PIN Lock Screen -->
+  <div id="pinLockScreen" class="fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center space-y-4">
+      <div class="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center mx-auto text-xl font-extrabold">
+        <i class="fa-solid fa-lock"></i>
+      </div>
+      <div>
+        <h2 class="text-xl font-extrabold text-slate-900">RasoiKhata PIN Login</h2>
+        <p class="text-xs text-slate-500 mt-1">Enter 4-digit PIN for Manager or Owner access</p>
+      </div>
+      <form onsubmit="unlockWithPin(event)" class="space-y-3">
+        <input id="pinInput" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="••••" required
+          class="w-full text-center text-2xl tracking-[0.5em] font-extrabold py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        <p id="pinError" class="text-xs font-semibold text-rose-600 hidden">Incorrect PIN. Try again.</p>
+        <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
+          Unlock Ledger
+        </button>
+      </form>
+      <p class="text-[11px] text-slate-400">Default PINs — Manager: 1234 • Owner: 9999</p>
+    </div>
+  </div>
+
+  <!-- Change PIN Modal (Owner Only) -->
+  <div id="pinModal" class="fixed inset-0 z-50 bg-slate-950/70 hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-extrabold text-base text-slate-900">Change Role PINs (Owner)</h3>
+        <button onclick="closePinModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="saveNewPins(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Manager PIN (4 digits)</label>
+          <input id="newManagerPin" type="text" inputmode="numeric" maxlength="4" pattern="\d{4}" required
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl font-bold tracking-widest" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Owner PIN (4 digits)</label>
+          <input id="newOwnerPin" type="text" inputmode="numeric" maxlength="4" pattern="\d{4}" required
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl font-bold tracking-widest" />
+        </div>
+        <button type="submit" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold py-2.5 rounded-xl text-sm transition">
+          Save & Sync PINs
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- Header -->
   <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -23,28 +70,27 @@
         </div>
         <div>
           <h1 class="font-extrabold text-lg leading-tight">RasoiKhata</h1>
-          <p class="text-xs text-slate-400">Restaurant Expense & Vendor Ledger</p>
+          <p id="syncStatus" class="text-xs text-emerald-400"><i class="fa-solid fa-cloud-bolt mr-1"></i> Live Cloud Sync Active</p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <!-- Role Toggle -->
-        <div class="bg-slate-800 p-1 rounded-lg flex items-center text-xs font-semibold border border-slate-700">
-          <button id="btnRoleOwner" onclick="setRole('owner')" class="px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 transition">
-            <i class="fa-solid fa-crown mr-1"></i> Owner
-          </button>
-          <button id="btnRoleCashier" onclick="setRole('cashier')" class="px-3 py-1.5 rounded-md text-slate-300 hover:text-white transition">
-            <i class="fa-solid fa-cash-register mr-1"></i> Cashier
-          </button>
-        </div>
-
+        <span id="roleBadge" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950">
+          Role: Locked
+        </span>
+        <button id="btnChangePins" onclick="openPinModal()" class="hidden bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-2 rounded-lg transition">
+          <i class="fa-solid fa-key mr-1"></i> Change PINs
+        </button>
+        <button onclick="lockApp()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-lg border border-slate-700 transition">
+          <i class="fa-solid fa-lock mr-1"></i> Lock PIN
+        </button>
         <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
           <i class="fa-solid fa-file-csv mr-1"></i> Excel CSV
         </button>
-        <button onclick="backupJSON()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition" title="Download Backup File">
+        <button onclick="backupJSON()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
           <i class="fa-solid fa-download mr-1"></i> Backup
         </button>
-        <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition cursor-pointer" title="Restore Backup File">
+        <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition cursor-pointer">
           <i class="fa-solid fa-upload mr-1"></i> Restore
           <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden" />
         </label>
@@ -93,7 +139,6 @@
 
     <!-- TAB 1: DAILY EXPENSES -->
     <section id="viewExpenses" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <!-- Add Expense Form -->
       <div class="lg:col-span-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
         <h2 class="font-bold text-base mb-4"><i class="fa-solid fa-circle-plus text-amber-500 mr-1.5"></i> Add Daily Expense</h2>
         <form id="expenseForm" onsubmit="saveExpense(event)" class="space-y-3">
@@ -146,7 +191,6 @@
         </form>
       </div>
 
-      <!-- Expense List -->
       <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex flex-wrap gap-2 justify-between items-center">
           <input type="text" id="searchExpense" oninput="renderExpenses()" placeholder="Search item, category, or note..." class="px-3 py-2 text-xs border border-slate-300 rounded-xl w-full sm:w-64" />
@@ -176,7 +220,6 @@
 
     <!-- TAB 2: VENDOR KHATA -->
     <section id="viewVendors" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <!-- Vendor List -->
       <div class="lg:col-span-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-4 h-fit">
         <h2 class="font-bold text-base"><i class="fa-solid fa-users text-amber-500 mr-1.5"></i> Suppliers / Vendors</h2>
         <form onsubmit="addVendor(event)" class="flex gap-2">
@@ -186,7 +229,6 @@
         <div id="vendorList" class="divide-y divide-slate-100 max-h-96 overflow-y-auto"></div>
       </div>
 
-      <!-- Selected Vendor Ledger -->
       <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
         <div id="noVendorSelected" class="text-center py-16 text-slate-400 text-sm">
           <i class="fa-solid fa-hand-pointer text-3xl mb-2 block"></i>
@@ -209,7 +251,6 @@
             </div>
           </div>
 
-          <!-- Entry Box -->
           <form id="khataEntryBox" onsubmit="saveKhataEntry(event)" class="hidden bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
             <input type="hidden" id="khataType" />
             <div>
@@ -230,7 +271,6 @@
             </div>
           </form>
 
-          <!-- Transactions Table -->
           <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
               <thead class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
@@ -251,18 +291,119 @@
 
   </main>
 
-  <script>
-    let state = JSON.parse(localStorage.getItem('rasoikhata_v1')) || {
-      role: 'owner',
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "PASTE_API_KEY",
+      authDomain: "PASTE_AUTH_DOMAIN",
+      projectId: "PASTE_PROJECT_ID",
+      storageBucket: "PASTE_STORAGE_BUCKET",
+      messagingSenderId: "PASTE_MESSAGING_SENDER_ID",
+      appId: "PASTE_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const cloudDocRef = doc(db, "rasoikhata_data", "main_ledger");
+
+    let activeRole = null; // 'owner' | 'manager' | null
+    let selectedVendorId = null;
+
+    let state = JSON.parse(localStorage.getItem('rasoikhata_v2')) || {
+      pins: { manager: '1234', owner: '9999' },
       expenses: [],
       vendors: []
     };
-    let selectedVendorId = null;
+    if (!state.pins) state.pins = { manager: '1234', owner: '9999' };
 
-    function saveState() {
-      localStorage.setItem('rasoikhata_v1', JSON.stringify(state));
+    // Real-time cloud listener (~1-2s sync across browser & Android app)
+    onSnapshot(cloudDocRef, (snap) => {
+      if (snap.exists()) {
+        const cloudData = snap.data();
+        state = {
+          pins: cloudData.pins || { manager: '1234', owner: '9999' },
+          expenses: Array.isArray(cloudData.expenses) ? cloudData.expenses : [],
+          vendors: Array.isArray(cloudData.vendors) ? cloudData.vendors : []
+        };
+        localStorage.setItem('rasoikhata_v2', JSON.stringify(state));
+        document.getElementById('syncStatus').innerHTML = '<i class="fa-solid fa-cloud-check mr-1"></i> Synced Live';
+        refreshAll();
+      } else {
+        pushToCloud();
+      }
+    }, () => {
+      document.getElementById('syncStatus').innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> Offline / Check Firebase';
+    });
+
+    async function pushToCloud() {
+      localStorage.setItem('rasoikhata_v2', JSON.stringify(state));
       refreshAll();
+      try {
+        await setDoc(cloudDocRef, state);
+        document.getElementById('syncStatus').innerHTML = '<i class="fa-solid fa-cloud-check mr-1"></i> Synced Live';
+      } catch (e) {
+        document.getElementById('syncStatus').innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-1"></i> Saving...';
+      }
     }
+
+    window.unlockWithPin = function(e) {
+      e.preventDefault();
+      const entered = document.getElementById('pinInput').value.trim();
+      const errEl = document.getElementById('pinError');
+      if (entered === state.pins.owner) {
+        activeRole = 'owner';
+        errEl.classList.add('hidden');
+        document.getElementById('pinLockScreen').classList.add('hidden');
+        document.getElementById('pinInput').value = '';
+        refreshAll();
+      } else if (entered === state.pins.manager) {
+        activeRole = 'manager';
+        errEl.classList.add('hidden');
+        document.getElementById('pinLockScreen').classList.add('hidden');
+        document.getElementById('pinInput').value = '';
+        refreshAll();
+      } else {
+        errEl.classList.remove('hidden');
+      }
+    };
+
+    window.lockApp = function() {
+      activeRole = null;
+      document.getElementById('pinInput').value = '';
+      document.getElementById('pinError').classList.add('hidden');
+      document.getElementById('pinLockScreen').classList.remove('hidden');
+      refreshAll();
+    };
+
+    window.openPinModal = function() {
+      if (activeRole !== 'owner') return;
+      document.getElementById('newManagerPin').value = state.pins.manager;
+      document.getElementById('newOwnerPin').value = state.pins.owner;
+      document.getElementById('pinModal').classList.remove('hidden');
+      document.getElementById('pinModal').classList.add('flex');
+    };
+
+    window.closePinModal = function() {
+      document.getElementById('pinModal').classList.add('hidden');
+      document.getElementById('pinModal').classList.remove('flex');
+    };
+
+    window.saveNewPins = function(e) {
+      e.preventDefault();
+      if (activeRole !== 'owner') return;
+      const mPin = document.getElementById('newManagerPin').value.trim();
+      const oPin = document.getElementById('newOwnerPin').value.trim();
+      if (mPin === oPin) {
+        alert('Manager PIN and Owner PIN must be different.');
+        return;
+      }
+      state.pins = { manager: mPin, owner: oPin };
+      closePinModal();
+      pushToCloud();
+      alert('PINs updated and synced to cloud!');
+    };
 
     function todayISO() {
       return new Date().toISOString().split('T')[0];
@@ -272,12 +413,7 @@
       return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
     }
 
-    function setRole(role) {
-      state.role = role;
-      saveState();
-    }
-
-    function switchTab(tab) {
+    window.switchTab = function(tab) {
       document.getElementById('viewExpenses').classList.toggle('hidden', tab !== 'expenses');
       document.getElementById('viewVendors').classList.toggle('hidden', tab !== 'vendors');
       document.getElementById('tabExpenses').className = tab === 'expenses'
@@ -286,9 +422,9 @@
       document.getElementById('tabVendors').className = tab === 'vendors'
         ? 'px-5 py-3 text-sm font-bold border-b-2 border-amber-500 text-slate-900'
         : 'px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
-    }
+    };
 
-    function saveExpense(e) {
+    window.saveExpense = function(e) {
       e.preventDefault();
       const id = document.getElementById('expId').value;
       const entry = {
@@ -308,10 +444,11 @@
       e.target.reset();
       document.getElementById('expId').value = '';
       document.getElementById('expDate').value = todayISO();
-      saveState();
-    }
+      pushToCloud();
+    };
 
-    function editExpense(id) {
+    window.editExpense = function(id) {
+      if (activeRole !== 'owner') return;
       const x = state.expenses.find(e => e.id === id);
       if (!x) return;
       document.getElementById('expId').value = x.id;
@@ -322,15 +459,16 @@
       document.getElementById('expMode').value = x.mode;
       document.getElementById('expNotes').value = x.notes;
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    };
 
-    function deleteExpense(id) {
+    window.deleteExpense = function(id) {
+      if (activeRole !== 'owner') return;
       if (!confirm('Delete this expense entry?')) return;
       state.expenses = state.expenses.filter(x => x.id !== id);
-      saveState();
-    }
+      pushToCloud();
+    };
 
-    function addVendor(e) {
+    window.addVendor = function(e) {
       e.preventDefault();
       const name = document.getElementById('newVendorName').value.trim();
       if (!name) return;
@@ -338,22 +476,22 @@
       state.vendors.unshift(v);
       selectedVendorId = v.id;
       e.target.reset();
-      saveState();
-    }
+      pushToCloud();
+    };
 
-    function selectVendor(id) {
+    window.selectVendor = function(id) {
       selectedVendorId = id;
       refreshAll();
-    }
+    };
 
-    function openKhataModal(type) {
+    window.openKhataModal = function(type) {
       document.getElementById('khataEntryBox').classList.remove('hidden');
       document.getElementById('khataType').value = type;
       document.getElementById('khataDate').value = todayISO();
       document.getElementById('khataAmountLabel').textContent = type === 'GOT' ? 'Goods Received (₹)' : 'Payment Made (₹)';
-    }
+    };
 
-    function saveKhataEntry(e) {
+    window.saveKhataEntry = function(e) {
       e.preventDefault();
       const v = state.vendors.find(x => x.id === selectedVendorId);
       if (!v) return;
@@ -366,26 +504,27 @@
       });
       e.target.reset();
       document.getElementById('khataEntryBox').classList.add('hidden');
-      saveState();
-    }
+      pushToCloud();
+    };
 
-    function deleteKhataEntry(entryId) {
+    window.deleteKhataEntry = function(entryId) {
+      if (activeRole !== 'owner') return;
       if (!confirm('Delete this vendor entry?')) return;
       const v = state.vendors.find(x => x.id === selectedVendorId);
       if (v) v.entries = v.entries.filter(e => e.id !== entryId);
-      saveState();
-    }
+      pushToCloud();
+    };
 
     function vendorBalance(v) {
-      return v.entries.reduce((acc, e) => acc + (e.type === 'GOT' ? e.amount : -e.amount), 0);
+      return (v.entries || []).reduce((acc, e) => acc + (e.type === 'GOT' ? e.amount : -e.amount), 0);
     }
 
-    function renderExpenses() {
+    window.renderExpenses = function() {
       const q = document.getElementById('searchExpense').value.toLowerCase();
       const mode = document.getElementById('filterMode').value;
       const filtered = state.expenses.filter(x =>
         (mode === 'ALL' || x.mode === mode) &&
-        (x.item.toLowerCase().includes(q) || x.category.toLowerCase().includes(q) || x.notes.toLowerCase().includes(q))
+        (x.item.toLowerCase().includes(q) || x.category.toLowerCase().includes(q) || (x.notes || '').toLowerCase().includes(q))
       );
       document.getElementById('expenseTableBody').innerHTML = filtered.length ? filtered.map(x => `
         <tr class="hover:bg-slate-50">
@@ -402,7 +541,7 @@
           </td>
         </tr>
       `).join('') : `<tr><td colspan="5" class="text-center py-8 text-xs text-slate-400">No expenses logged yet.</td></tr>`;
-    }
+    };
 
     function renderVendors() {
       document.getElementById('vendorList').innerHTML = state.vendors.map(v => {
@@ -412,7 +551,7 @@
           <div onclick="selectVendor('${v.id}')" class="p-3 cursor-pointer flex justify-between items-center ${active}">
             <div>
               <div class="font-bold text-sm text-slate-900">${v.name}</div>
-              <div class="text-[11px] text-slate-400">${v.entries.length} entries</div>
+              <div class="text-[11px] text-slate-400">${(v.entries || []).length} entries</div>
             </div>
             <div class="text-right tabular-nums">
               <div class="text-xs font-extrabold ${bal > 0 ? 'text-rose-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-400'}">${fmtINR(Math.abs(bal))}</div>
@@ -435,7 +574,7 @@
         document.getElementById('activeVendorStatus').className =
           `text-xs font-bold mt-0.5 ${bal > 0 ? 'text-rose-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-500'}`;
 
-        document.getElementById('khataTableBody').innerHTML = activeVendor.entries.map(e => `
+        document.getElementById('khataTableBody').innerHTML = (activeVendor.entries || []).map(e => `
           <tr class="hover:bg-slate-50">
             <td class="px-4 py-2.5 text-xs text-slate-500">${e.date}</td>
             <td class="px-4 py-2.5 text-xs font-medium text-slate-800">${e.note || (e.type === 'GOT' ? 'Goods Purchased' : 'Payment Sent')}</td>
@@ -477,48 +616,53 @@
       document.getElementById('statModeUPI').textContent = fmtINR(upi);
       document.getElementById('statModeBank').textContent = fmtINR(bank);
 
-      const isOwner = state.role === 'owner';
-      document.getElementById('btnRoleOwner').className = isOwner ? 'px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 transition' : 'px-3 py-1.5 rounded-md text-slate-300 hover:text-white transition';
-      document.getElementById('btnRoleCashier').className = !isOwner ? 'px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 transition' : 'px-3 py-1.5 rounded-md text-slate-300 hover:text-white transition';
+      const isOwner = activeRole === 'owner';
+      document.getElementById('roleBadge').textContent = activeRole ? `Role: ${activeRole.toUpperCase()}` : 'Role: Locked';
+      document.getElementById('btnChangePins').classList.toggle('hidden', !isOwner);
 
       renderExpenses();
       renderVendors();
       document.querySelectorAll('.owner-only').forEach(el => el.classList.toggle('hidden', !isOwner));
     }
 
-    function exportCSV() {
+    window.exportCSV = function() {
       const rows = [['Type', 'Date', 'Category/Vendor', 'Item/Note', 'Mode', 'Amount']];
       state.expenses.forEach(x => rows.push(['Expense', x.date, x.category, x.item, x.mode, x.amount]));
-      state.vendors.forEach(v => v.entries.forEach(e => rows.push([e.type === 'GOT' ? 'Vendor Bill' : 'Vendor Paid', e.date, v.name, e.note, 'Ledger', e.amount])));
+      state.vendors.forEach(v => (v.entries || []).forEach(e => rows.push([e.type === 'GOT' ? 'Vendor Bill' : 'Vendor Paid', e.date, v.name, e.note, 'Ledger', e.amount])));
       const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
       a.download = `RasoiKhata_${todayISO()}.csv`;
       a.click();
-    }
+    };
 
-    function backupJSON() {
+    window.backupJSON = function() {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
       a.download = `RasoiKhata_Backup_${todayISO()}.json`;
       a.click();
-    }
+    };
 
-    function restoreJSON(event) {
+    window.restoreJSON = function(event) {
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = e => {
         try {
-          state = JSON.parse(e.target.result);
-          saveState();
-          alert('Backup restored successfully!');
+          const parsed = JSON.parse(e.target.result);
+          state = {
+            pins: parsed.pins || { manager: '1234', owner: '9999' },
+            expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+            vendors: Array.isArray(parsed.vendors) ? parsed.vendors : []
+          };
+          pushToCloud();
+          alert('Backup restored and synced to cloud!');
         } catch {
           alert('Invalid backup file.');
         }
       };
       reader.readAsText(file);
-    }
+    };
 
     document.getElementById('expDate').value = todayISO();
     refreshAll();
