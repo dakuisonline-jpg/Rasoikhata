@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
       - name: Package Web App into Android APK
         run: |
           mkdir -p www && cp index.html www/index.html
