@@ -24,11 +24,11 @@
         <h2 class="text-xl font-extrabold text-slate-900">RasoiKhata PIN Login</h2>
         <p class="text-xs text-slate-500 mt-1">Enter 4-digit PIN for Manager or Owner access</p>
       </div>
-      <form onsubmit="unlockWithPin(event)" class="space-y-3">
-        <input id="pinInput" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="••••" required
+      <form id="pinLoginForm" onsubmit="return unlockWithPin(event)" class="space-y-3">
+        <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••" required
           class="w-full text-center text-2xl tracking-[0.5em] font-extrabold py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500" />
         <p id="pinError" class="text-xs font-semibold text-rose-600 hidden">Incorrect PIN. Try again.</p>
-        <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
+        <button type="submit" id="unlockPinBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
           Unlock Ledger
         </button>
       </form>
@@ -38,4 +38,723 @@
 
   <!-- Change PIN Modal (Owner Only) -->
   <div id="pinModal" class="fixed inset-0 z-50 bg-slate-950/70 hidden items-center justify-center p-4">
-    <div class="bg-white w-full max-w-sm rounded
+    <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-extrabold text-base text-slate-900">Change Role PINs (Owner)</h3>
+        <button type="button" onclick="closePinModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="return saveNewPins(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Manager PIN (4 digits)</label>
+          <input id="newManagerPin" type="text" inputmode="numeric" maxlength="4" pattern="\d{4}" required
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl font-bold tracking-widest" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Owner PIN (4 digits)</label>
+          <input id="newOwnerPin" type="text" inputmode="numeric" maxlength="4" pattern="\d{4}" required
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl font-bold tracking-widest" />
+        </div>
+        <button type="submit" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold py-2.5 rounded-xl text-sm transition">
+          Save & Sync PINs
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-xl">
+          <i class="fa-solid fa-book-open"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg leading-tight">RasoiKhata</h1>
+          <p id="syncStatus" class="text-xs text-amber-400"><i class="fa-solid fa-cloud mr-1"></i> Local Ready (Add Firebase keys for cloud)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="roleBadge" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950">
+          Role: Locked
+        </span>
+        <button type="button" id="btnChangePins" onclick="openPinModal()" class="hidden bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-2 rounded-lg transition">
+          <i class="fa-solid fa-key mr-1"></i> Change PINs
+        </button>
+        <button type="button" onclick="lockApp()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-lg border border-slate-700 transition">
+          <i class="fa-solid fa-lock mr-1"></i> Lock PIN
+        </button>
+        <button type="button" id="btnExportCSV" onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
+          <i class="fa-solid fa-file-csv mr-1"></i> Excel CSV
+        </button>
+        <button type="button" id="btnBackupJSON" onclick="backupJSON()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
+          <i class="fa-solid fa-download mr-1"></i> Backup
+        </button>
+        <label id="btnRestoreJSON" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition cursor-pointer">
+          <i class="fa-solid fa-upload mr-1"></i> Restore
+          <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+
+    <!-- Summary Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase text-slate-400">Today's Cash Out</p>
+        <p id="statTodayExpense" class="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">₹0</p>
+        <p id="statMonthExpense" class="text-xs text-slate-500 mt-1 tabular-nums">This Month: ₹0</p>
+      </div>
+      <div id="cardPayable" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm owner-only">
+        <p class="text-xs font-semibold uppercase text-slate-400">Vendor Payable (You Give)</p>
+        <p id="statTotalPayable" class="text-2xl font-extrabold text-rose-600 mt-1 tabular-nums">₹0</p>
+        <p class="text-xs text-slate-500 mt-1">Pending supplier credit</p>
+      </div>
+      <div id="cardReceivable" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm owner-only">
+        <p class="text-xs font-semibold uppercase text-slate-400">Vendor Advance (You Get)</p>
+        <p id="statTotalReceivable" class="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">₹0</p>
+        <p class="text-xs text-slate-500 mt-1">Advance paid to suppliers</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase text-slate-400">Payment Mode Split</p>
+        <div class="mt-2 space-y-1 text-xs font-semibold">
+          <div class="flex justify-between"><span class="text-slate-500">Cash Drawer:</span><span id="statModeCash" class="tabular-nums">₹0</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">UPI / QR:</span><span id="statModeUPI" class="tabular-nums">₹0</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Bank / Card:</span><span id="statModeBank" class="tabular-nums">₹0</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Tabs -->
+    <div id="mainTabsBar" class="flex gap-2 border-b border-slate-200">
+      <button type="button" id="tabExpenses" onclick="switchTab('expenses')" class="px-5 py-3 text-sm font-bold border-b-2 border-amber-500 text-slate-900">
+        <i class="fa-solid fa-receipt mr-1.5 text-amber-500"></i> Daily Expenses
+      </button>
+      <button type="button" id="tabVendors" onclick="switchTab('vendors')" class="owner-only px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        <i class="fa-solid fa-truck-field mr-1.5"></i> Vendor Khata
+      </button>
+    </div>
+
+    <!-- TAB 1: DAILY EXPENSES -->
+    <section id="viewExpenses" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
+        <h2 class="font-bold text-base mb-4"><i class="fa-solid fa-circle-plus text-amber-500 mr-1.5"></i> Add Daily Expense</h2>
+        <form id="expenseForm" onsubmit="return saveExpense(event)" class="space-y-3">
+          <input type="hidden" id="expId" />
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+            <input type="date" id="expDate" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+            <select id="expCategory" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white">
+              <option>Dairy & Milk</option>
+              <option>Vegetables & Fruits</option>
+              <option>Groceries & Spices</option>
+              <option>Meat / Poultry / Paneer</option>
+              <option>Packaging & Disposables</option>
+              <option>Gas / Fuel / Charcoal</option>
+              <option>Staff Salary & Advance</option>
+              <option>Electricity / Water / Rent</option>
+              <option>Zomato / Swiggy / Ads</option>
+              <option>Repairs & Cleaning</option>
+              <option>Miscellaneous Petty Cash</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Item / Description</label>
+            <input type="text" id="expItem" placeholder="e.g., 10L Full Cream Milk, Coriander" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Amount (₹)</label>
+              <input type="number" step="0.01" id="expAmount" placeholder="0.00" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Paid Via</label>
+              <select id="expMode" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white">
+                <option value="Cash">Cash Drawer</option>
+                <option value="UPI">UPI / QR</option>
+                <option value="Bank">Bank / Card</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (Optional)</label>
+            <input type="text" id="expNotes" placeholder="Bill # or vendor name" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
+            Save Expense Entry
+          </button>
+        </form>
+      </div>
+
+      <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-wrap gap-2 justify-between items-center">
+          <input type="text" id="searchExpense" oninput="renderExpenses()" placeholder="Search item, category, or note..." class="px-3 py-2 text-xs border border-slate-300 rounded-xl w-full sm:w-64" />
+          <select id="filterMode" onchange="renderExpenses()" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+            <option value="ALL">All Payment Modes</option>
+            <option value="Cash">Cash Drawer</option>
+            <option value="UPI">UPI / QR</option>
+            <option value="Bank">Bank / Card</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">Date</th>
+                <th class="px-4 py-3">Item & Category</th>
+                <th class="px-4 py-3">Mode</th>
+                <th class="px-4 py-3 text-right">Amount</th>
+                <th class="px-4 py-3 text-right owner-only">Action</th>
+              </tr>
+            </thead>
+            <tbody id="expenseTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: VENDOR KHATA (OWNER ONLY) -->
+    <section id="viewVendors" class="hidden grid-cols-1 lg:grid-cols-12 gap-6 owner-only">
+      <div class="lg:col-span-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-4 h-fit">
+        <h2 class="font-bold text-base"><i class="fa-solid fa-users text-amber-500 mr-1.5"></i> Suppliers / Vendors</h2>
+        <form onsubmit="return addVendor(event)" class="flex gap-2">
+          <input type="text" id="newVendorName" placeholder="Supplier Name (e.g. Sharma Dairy)" required class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-3 py-2 rounded-xl text-xs">+ Add</button>
+        </form>
+        <div id="vendorList" class="divide-y divide-slate-100 max-h-96 overflow-y-auto"></div>
+      </div>
+
+      <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div id="noVendorSelected" class="text-center py-16 text-slate-400 text-sm">
+          <i class="fa-solid fa-hand-pointer text-3xl mb-2 block"></i>
+          Select or add a supplier on the left to record bills and payments.
+        </div>
+
+        <div id="vendorDetailPanel" class="hidden space-y-4">
+          <div class="flex flex-wrap justify-between items-center border-b border-slate-200 pb-4 gap-3">
+            <div>
+              <h3 id="activeVendorName" class="text-xl font-extrabold text-slate-900">Vendor Name</h3>
+              <p id="activeVendorStatus" class="text-xs font-semibold mt-0.5">Settled</p>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="openKhataModal('GOT')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+                + You Got (Goods / Bill)
+              </button>
+              <button type="button" onclick="openKhataModal('GAVE')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+                - You Gave (Payment)
+              </button>
+            </div>
+          </div>
+
+          <form id="khataEntryBox" onsubmit="return saveKhataEntry(event)" class="hidden bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input type="hidden" id="khataType" />
+            <div>
+              <label class="block text-xs font-semibold mb-1">Date</label>
+              <input type="date" id="khataDate" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label id="khataAmountLabel" class="block text-xs font-semibold mb-1">Amount (₹)</label>
+              <input type="number" step="0.01" id="khataAmount" required placeholder="0.00" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Note / Bill #</label>
+              <input type="text" id="khataNote" placeholder="e.g., Paneer 5kg / UPI paid" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div class="flex items-end gap-2">
+              <button type="submit" class="flex-1 bg-slate-900 text-white text-xs font-bold py-2 rounded-lg">Save</button>
+              <button type="button" onclick="document.getElementById('khataEntryBox').classList.add('hidden')" class="px-3 py-2 text-xs bg-slate-200 rounded-lg font-semibold">Cancel</button>
+            </div>
+          </form>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-2.5">Date</th>
+                  <th class="px-4 py-2.5">Details</th>
+                  <th class="px-4 py-2.5 text-right text-emerald-700">You Got (+)</th>
+                  <th class="px-4 py-2.5 text-right text-rose-700">You Gave (-)</th>
+                  <th class="px-4 py-2.5 text-right owner-only">Del</th>
+                </tr>
+              </thead>
+              <tbody id="khataTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let activeRole = null; // 'owner' | 'manager' | null
+    let activeTab = 'expenses';
+    let selectedVendorId = null;
+
+    let state = {
+      pins: { manager: '1234', owner: '9999' },
+      expenses: [],
+      vendors: []
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem('rasoikhata_v2'));
+      if (saved && typeof saved === 'object') {
+        state = {
+          pins: saved.pins && saved.pins.manager && saved.pins.owner ? saved.pins : { manager: '1234', owner: '9999' },
+          expenses: Array.isArray(saved.expenses) ? saved.expenses : [],
+          vendors: Array.isArray(saved.vendors) ? saved.vendors : []
+        };
+      }
+    } catch (_) {}
+
+    function todayISO() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now - offset).toISOString().split('T')[0];
+    }
+
+    function getVisibleExpenses() {
+      if (activeRole === 'owner') return state.expenses;
+      const today = todayISO();
+      return state.expenses.filter(x => x.date === today);
+    }
+
+    function saveState(fromCloud = false) {
+      try {
+        localStorage.setItem('rasoikhata_v2', JSON.stringify(state));
+      } catch (_) {}
+      refreshAll();
+      if (!fromCloud && typeof window.__rasoikhataPushCloud === 'function') {
+        window.__rasoikhataPushCloud(state);
+      }
+    }
+
+    window.__rasoikhataApplyCloud = function(cloudData) {
+      if (!cloudData || typeof cloudData !== 'object') return;
+      state = {
+        pins: cloudData.pins && cloudData.pins.manager && cloudData.pins.owner ? cloudData.pins : state.pins,
+        expenses: Array.isArray(cloudData.expenses) ? cloudData.expenses : state.expenses,
+        vendors: Array.isArray(cloudData.vendors) ? cloudData.vendors : state.vendors
+      };
+      saveState(true);
+    };
+
+    function unlockWithPin(e) {
+      if (e) e.preventDefault();
+      const input = document.getElementById('pinInput');
+      const entered = String(input ? input.value : '').trim();
+      const errEl = document.getElementById('pinError');
+
+      if (entered === String(state.pins.owner)) {
+        activeRole = 'owner';
+        activeTab = 'expenses';
+        if (errEl) errEl.classList.add('hidden');
+        document.getElementById('pinLockScreen').classList.add('hidden');
+        if (input) input.value = '';
+        refreshAll();
+      } else if (entered === String(state.pins.manager)) {
+        activeRole = 'manager';
+        activeTab = 'expenses';
+        if (errEl) errEl.classList.add('hidden');
+        document.getElementById('pinLockScreen').classList.add('hidden');
+        if (input) input.value = '';
+        refreshAll();
+      } else {
+        if (errEl) errEl.classList.remove('hidden');
+      }
+      return false;
+    }
+
+    function lockApp() {
+      activeRole = null;
+      activeTab = 'expenses';
+      const input = document.getElementById('pinInput');
+      const errEl = document.getElementById('pinError');
+      if (input) input.value = '';
+      if (errEl) errEl.classList.add('hidden');
+      document.getElementById('pinLockScreen').classList.remove('hidden');
+      refreshAll();
+    }
+
+    function openPinModal() {
+      if (activeRole !== 'owner') return;
+      document.getElementById('newManagerPin').value = state.pins.manager;
+      document.getElementById('newOwnerPin').value = state.pins.owner;
+      document.getElementById('pinModal').classList.remove('hidden');
+      document.getElementById('pinModal').classList.add('flex');
+    }
+
+    function closePinModal() {
+      document.getElementById('pinModal').classList.add('hidden');
+      document.getElementById('pinModal').classList.remove('flex');
+    }
+
+    function saveNewPins(e) {
+      if (e) e.preventDefault();
+      if (activeRole !== 'owner') return false;
+      const mPin = document.getElementById('newManagerPin').value.trim();
+      const oPin = document.getElementById('newOwnerPin').value.trim();
+      if (!/^\d{4}$/.test(mPin) || !/^\d{4}$/.test(oPin)) {
+        alert('Both PINs must be 4 digits.');
+        return false;
+      }
+      if (mPin === oPin) {
+        alert('Manager PIN and Owner PIN must be different.');
+        return false;
+      }
+      state.pins = { manager: mPin, owner: oPin };
+      closePinModal();
+      saveState(false);
+      alert('PINs updated!');
+      return false;
+    }
+
+    function fmtINR(n) {
+      return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function switchTab(tab) {
+      if (tab === 'vendors' && activeRole !== 'owner') {
+        tab = 'expenses';
+      }
+      activeTab = tab;
+      refreshAll();
+    }
+
+    function saveExpense(e) {
+      if (e) e.preventDefault();
+      const id = document.getElementById('expId').value;
+      const entryDate = activeRole === 'owner' ? document.getElementById('expDate').value : todayISO();
+      const entry = {
+        id: id || Date.now().toString(),
+        date: entryDate,
+        category: document.getElementById('expCategory').value,
+        item: document.getElementById('expItem').value.trim(),
+        amount: parseFloat(document.getElementById('expAmount').value),
+        mode: document.getElementById('expMode').value,
+        notes: document.getElementById('expNotes').value.trim()
+      };
+      if (id && activeRole === 'owner') {
+        state.expenses = state.expenses.map(x => x.id === id ? entry : x);
+      } else {
+        state.expenses.unshift(entry);
+      }
+      document.getElementById('expenseForm').reset();
+      document.getElementById('expId').value = '';
+      document.getElementById('expDate').value = todayISO();
+      saveState(false);
+      return false;
+    }
+
+    function editExpense(id) {
+      if (activeRole !== 'owner') return;
+      const x = state.expenses.find(e => e.id === id);
+      if (!x) return;
+      document.getElementById('expId').value = x.id;
+      document.getElementById('expDate').value = x.date;
+      document.getElementById('expCategory').value = x.category;
+      document.getElementById('expItem').value = x.item;
+      document.getElementById('expAmount').value = x.amount;
+      document.getElementById('expMode').value = x.mode;
+      document.getElementById('expNotes').value = x.notes;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteExpense(id) {
+      if (activeRole !== 'owner') return;
+      if (!confirm('Delete this expense entry?')) return;
+      state.expenses = state.expenses.filter(x => x.id !== id);
+      saveState(false);
+    }
+
+    function addVendor(e) {
+      if (e) e.preventDefault();
+      if (activeRole !== 'owner') return false;
+      const name = document.getElementById('newVendorName').value.trim();
+      if (!name) return false;
+      const v = { id: Date.now().toString(), name, entries: [] };
+      state.vendors.unshift(v);
+      selectedVendorId = v.id;
+      document.getElementById('newVendorName').value = '';
+      saveState(false);
+      return false;
+    }
+
+    function selectVendor(id) {
+      if (activeRole !== 'owner') return;
+      selectedVendorId = id;
+      refreshAll();
+    }
+
+    function openKhataModal(type) {
+      if (activeRole !== 'owner') return;
+      document.getElementById('khataEntryBox').classList.remove('hidden');
+      document.getElementById('khataType').value = type;
+      document.getElementById('khataDate').value = todayISO();
+      document.getElementById('khataAmountLabel').textContent = type === 'GOT' ? 'Goods Received (₹)' : 'Payment Made (₹)';
+    }
+
+    function saveKhataEntry(e) {
+      if (e) e.preventDefault();
+      if (activeRole !== 'owner') return false;
+      const v = state.vendors.find(x => x.id === selectedVendorId);
+      if (!v) return false;
+      v.entries.unshift({
+        id: Date.now().toString(),
+        type: document.getElementById('khataType').value,
+        date: document.getElementById('khataDate').value,
+        amount: parseFloat(document.getElementById('khataAmount').value),
+        note: document.getElementById('khataNote').value.trim()
+      });
+      document.getElementById('khataEntryBox').reset();
+      document.getElementById('khataEntryBox').classList.add('hidden');
+      saveState(false);
+      return false;
+    }
+
+    function deleteKhataEntry(entryId) {
+      if (activeRole !== 'owner') return;
+      if (!confirm('Delete this vendor entry?')) return;
+      const v = state.vendors.find(x => x.id === selectedVendorId);
+      if (v) v.entries = v.entries.filter(e => e.id !== entryId);
+      saveState(false);
+    }
+
+    function vendorBalance(v) {
+      return (v.entries || []).reduce((acc, e) => acc + (e.type === 'GOT' ? e.amount : -e.amount), 0);
+    }
+
+    function renderExpenses() {
+      const q = (document.getElementById('searchExpense').value || '').toLowerCase();
+      const mode = document.getElementById('filterMode').value;
+      const visible = getVisibleExpenses();
+      const filtered = visible.filter(x =>
+        (mode === 'ALL' || x.mode === mode) &&
+        (x.item.toLowerCase().includes(q) || x.category.toLowerCase().includes(q) || (x.notes || '').toLowerCase().includes(q))
+      );
+      document.getElementById('expenseTableBody').innerHTML = filtered.length ? filtered.map(x => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${x.date}</td>
+          <td class="px-4 py-3">
+            <div class="font-bold text-slate-900">${x.item}</div>
+            <div class="text-xs text-slate-500">${x.category} ${x.notes ? '• ' + x.notes : ''}</div>
+          </td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">${x.mode}</span></td>
+          <td class="px-4 py-3 text-right font-extrabold tabular-nums">${fmtINR(x.amount)}</td>
+          <td class="px-4 py-3 text-right owner-only whitespace-nowrap">
+            <button type="button" onclick="editExpense('${x.id}')" class="text-slate-400 hover:text-amber-600 mr-2"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" onclick="deleteExpense('${x.id}')" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="text-center py-8 text-xs text-slate-400">No expenses logged for today yet.</td></tr>`;
+    }
+
+    function renderVendors() {
+      if (activeRole !== 'owner') return;
+      document.getElementById('vendorList').innerHTML = state.vendors.map(v => {
+        const bal = vendorBalance(v);
+        const active = v.id === selectedVendorId ? 'bg-amber-50 border-l-4 border-amber-500' : 'hover:bg-slate-50';
+        return `
+          <div onclick="selectVendor('${v.id}')" class="p-3 cursor-pointer flex justify-between items-center ${active}">
+            <div>
+              <div class="font-bold text-sm text-slate-900">${v.name}</div>
+              <div class="text-[11px] text-slate-400">${(v.entries || []).length} entries</div>
+            </div>
+            <div class="text-right tabular-nums">
+              <div class="text-xs font-extrabold ${bal > 0 ? 'text-rose-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-400'}">${fmtINR(Math.abs(bal))}</div>
+              <div class="text-[10px] text-slate-400">${bal > 0 ? 'You Give' : bal < 0 ? 'You Get' : 'Settled'}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const activeVendor = state.vendors.find(v => v.id === selectedVendorId);
+      document.getElementById('noVendorSelected').classList.toggle('hidden', !!activeVendor);
+      document.getElementById('vendorDetailPanel').classList.toggle('hidden', !activeVendor);
+
+      if (activeVendor) {
+        const bal = vendorBalance(activeVendor);
+        document.getElementById('activeVendorName').textContent = activeVendor.name;
+        document.getElementById('activeVendorStatus').textContent =
+          bal > 0 ? `Net Payable (You Give): ${fmtINR(bal)}` :
+          bal < 0 ? `Net Advance (You Get): ${fmtINR(Math.abs(bal))}` : 'Account Settled (₹0)';
+        document.getElementById('activeVendorStatus').className =
+          `text-xs font-bold mt-0.5 ${bal > 0 ? 'text-rose-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-500'}`;
+
+        document.getElementById('khataTableBody').innerHTML = (activeVendor.entries || []).map(e => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 text-xs text-slate-500">${e.date}</td>
+            <td class="px-4 py-2.5 text-xs font-medium text-slate-800">${e.note || (e.type === 'GOT' ? 'Goods Purchased' : 'Payment Sent')}</td>
+            <td class="px-4 py-2.5 text-right font-bold text-emerald-700 tabular-nums">${e.type === 'GOT' ? fmtINR(e.amount) : '-'}</td>
+            <td class="px-4 py-2.5 text-right font-bold text-rose-700 tabular-nums">${e.type === 'GAVE' ? fmtINR(e.amount) : '-'}</td>
+            <td class="px-4 py-2.5 text-right owner-only">
+              <button type="button" onclick="deleteKhataEntry('${e.id}')" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function refreshAll() {
+      const isOwner = activeRole === 'owner';
+      if (!isOwner && activeTab === 'vendors') {
+        activeTab = 'expenses';
+      }
+
+      const today = todayISO();
+      const expDateInput = document.getElementById('expDate');
+      expDateInput.value = today;
+      expDateInput.min = isOwner ? '' : today;
+      expDateInput.max = isOwner ? '' : today;
+      expDateInput.disabled = !isOwner;
+
+      const visibleExpenses = getVisibleExpenses();
+      const monthPrefix = today.slice(0, 7);
+      let todaySum = 0, monthSum = 0, cash = 0, upi = 0, bank = 0;
+
+      visibleExpenses.forEach(x => {
+        if (x.date === today) todaySum += x.amount;
+        if (x.date.startsWith(monthPrefix)) monthSum += x.amount;
+        if (x.mode === 'Cash') cash += x.amount;
+        if (x.mode === 'UPI') upi += x.amount;
+        if (x.mode === 'Bank') bank += x.amount;
+      });
+
+      let payable = 0, receivable = 0;
+      if (isOwner) {
+        state.vendors.forEach(v => {
+          const b = vendorBalance(v);
+          if (b > 0) payable += b;
+          if (b < 0) receivable += Math.abs(b);
+        });
+      }
+
+      document.getElementById('statTodayExpense').textContent = fmtINR(todaySum);
+      document.getElementById('statMonthExpense').textContent = isOwner
+        ? `This Month: ${fmtINR(monthSum)}`
+        : `Today's Entries Only`;
+      document.getElementById('statTotalPayable').textContent = fmtINR(payable);
+      document.getElementById('statTotalReceivable').textContent = fmtINR(receivable);
+      document.getElementById('statModeCash').textContent = fmtINR(cash);
+      document.getElementById('statModeUPI').textContent = fmtINR(upi);
+      document.getElementById('statModeBank').textContent = fmtINR(bank);
+
+      document.getElementById('roleBadge').textContent = activeRole ? `Role: ${activeRole.toUpperCase()}` : 'Role: Locked';
+      document.getElementById('btnChangePins').classList.toggle('hidden', !isOwner);
+
+      document.getElementById('viewExpenses').classList.toggle('hidden', activeTab !== 'expenses');
+      document.getElementById('viewVendors').classList.toggle('hidden', !(isOwner && activeTab === 'vendors'));
+      document.getElementById('viewVendors').classList.toggle('grid', isOwner && activeTab === 'vendors');
+
+      document.getElementById('tabExpenses').className = activeTab === 'expenses'
+        ? 'px-5 py-3 text-sm font-bold border-b-2 border-amber-500 text-slate-900'
+        : 'px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+      document.getElementById('tabVendors').className = activeTab === 'vendors'
+        ? 'owner-only px-5 py-3 text-sm font-bold border-b-2 border-amber-500 text-slate-900'
+        : 'owner-only px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+
+      renderExpenses();
+      renderVendors();
+      document.querySelectorAll('.owner-only').forEach(el => {
+        if (el.id === 'viewVendors') return;
+        el.classList.toggle('hidden', !isOwner);
+      });
+    }
+
+    function exportCSV() {
+      const isOwner = activeRole === 'owner';
+      const rows = [['Type', 'Date', 'Category/Vendor', 'Item/Note', 'Mode', 'Amount']];
+      getVisibleExpenses().forEach(x => rows.push(['Expense', x.date, x.category, x.item, x.mode, x.amount]));
+      if (isOwner) {
+        state.vendors.forEach(v => (v.entries || []).forEach(e => rows.push([e.type === 'GOT' ? 'Vendor Bill' : 'Vendor Paid', e.date, v.name, e.note, 'Ledger', e.amount])));
+      }
+      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `RasoiKhata_${todayISO()}.csv`;
+      a.click();
+    }
+
+    function backupJSON() {
+      if (activeRole !== 'owner') return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+      a.download = `RasoiKhata_Backup_${todayISO()}.json`;
+      a.click();
+    }
+
+    function restoreJSON(event) {
+      if (activeRole !== 'owner') return;
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          state = {
+            pins: parsed.pins || { manager: '1234', owner: '9999' },
+            expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+            vendors: Array.isArray(parsed.vendors) ? parsed.vendors : []
+          };
+          saveState(false);
+          alert('Backup restored!');
+        } catch {
+          alert('Invalid backup file.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('expDate').value = todayISO();
+      refreshAll();
+    });
+    document.getElementById('expDate').value = todayISO();
+    refreshAll();
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "PASTE_API_KEY",
+      authDomain: "PASTE_AUTH_DOMAIN",
+      projectId: "PASTE_PROJECT_ID",
+      storageBucket: "PASTE_STORAGE_BUCKET",
+      messagingSenderId: "PASTE_MESSAGING_SENDER_ID",
+      appId: "PASTE_APP_ID"
+    };
+
+    if (!firebaseConfig.apiKey.startsWith("PASTE_")) {
+      try {
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const cloudDocRef = doc(db, "rasoikhata_data", "main_ledger");
+
+        window.__rasoikhataPushCloud = async function(latestState) {
+          try {
+            await setDoc(cloudDocRef, latestState);
+            const el = document.getElementById('syncStatus');
+            if (el) el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Synced Live</span>';
+          } catch (_) {}
+        };
+
+        onSnapshot(cloudDocRef, (snap) => {
+          const el = document.getElementById('syncStatus');
+          if (snap.exists()) {
+            window.__rasoikhataApplyCloud(snap.data());
+            if (el) el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Synced Live</span>';
+          }
+        });
+      } catch (_) {}
+    }
+  </script>
+</body>
+</html>
