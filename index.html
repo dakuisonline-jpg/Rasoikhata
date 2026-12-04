@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RasoiKhata — Restaurant Expense & Vendor Ledger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-xl">
+          <i class="fa-solid fa-book-open"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg leading-tight">RasoiKhata</h1>
+          <p class="text-xs text-slate-400">Restaurant Expense & Vendor Ledger</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Role Toggle -->
+        <div class="bg-slate-800 p-1 rounded-lg flex items-center text-xs font-semibold border border-slate-700">
+          <button id="btnRoleOwner" onclick="setRole('owner')" class="px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 transition">
+            <i class="fa-solid fa-crown mr-1"></i> Owner
+          </button>
+          <button id="btnRoleCashier" onclick="setRole('cashier')" class="px-3 py-1.5 rounded-md text-slate-300 hover:text-white transition">
+            <i class="fa-solid fa-cash-register mr-1"></i> Cashier
+          </button>
+        </div>
+
+        <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
+          <i class="fa-solid fa-file-csv mr-1"></i> Excel CSV
+        </button>
+        <button onclick="backupJSON()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition" title="Download Backup File">
+          <i class="fa-solid fa-download mr-1"></i> Backup
+        </button>
+        <label class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition cursor-pointer" title="Restore Backup File">
+          <i class="fa-solid fa-upload mr-1"></i> Restore
+          <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+
+    <!-- Summary Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase text-slate-400">Today's Cash Out</p>
+        <p id="statTodayExpense" class="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">₹0</p>
+        <p id="statMonthExpense" class="text-xs text-slate-500 mt-1 tabular-nums">This Month: ₹0</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase text-slate-400">Vendor Payable (You Give)</p>
+        <p id="statTotalPayable" class="text-2xl font-extrabold text-rose-600 mt-1 tabular-nums">₹0</p>
+        <p class="text-xs text-slate-500 mt-1">Pending supplier credit</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase text-slate-400">Vendor Advance (You Get)</p>
+        <p id="statTotalReceivable" class="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">₹0</p>
+        <p class="text-xs text-slate-500 mt-1">Advance paid to suppliers</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase text-slate-400">Payment Mode Split</p>
+        <div class="mt-2 space-y-1 text-xs font-semibold">
+          <div class="flex justify-between"><span class="text-slate-500">Cash Drawer:</span><span id="statModeCash" class="tabular-nums">₹0</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">UPI / QR:</span><span id="statModeUPI" class="tabular-nums">₹0</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Bank / Card:</span><span id="statModeBank" class="tabular-nums">₹0</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Tabs -->
+    <div class="flex gap-2 border-b border-slate-200">
+      <button id="tabExpenses" onclick="switchTab('expenses')" class="px-5 py-3 text-sm font-bold border-b-2 border-amber-500 text-slate-900">
+        <i class="fa-solid fa-receipt mr-1.5 text-amber-500"></i> Daily Expenses
+      </button>
+      <button id="tabVendors" onclick="switchTab('vendors')" class="px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        <i class="fa-solid fa-truck-field mr-1.5"></i> Vendor Khata
+      </button>
+    </div>
+
+    <!-- TAB 1: DAILY EXPENSES -->
+    <section id="viewExpenses" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Add Expense Form -->
+      <div class="lg:col-span-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
+        <h2 class="font-bold text-base mb-4"><i class="fa-solid fa-circle-plus text-amber-500 mr-1.5"></i> Add Daily Expense</h2>
+        <form id="expenseForm" onsubmit="saveExpense(event)" class="space-y-3">
+          <input type="hidden" id="expId" />
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+            <input type="date" id="expDate" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+            <select id="expCategory" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white">
+              <option>Dairy & Milk</option>
+              <option>Vegetables & Fruits</option>
+              <option>Groceries & Spices</option>
+              <option>Meat / Poultry / Paneer</option>
+              <option>Packaging & Disposables</option>
+              <option>Gas / Fuel / Charcoal</option>
+              <option>Staff Salary & Advance</option>
+              <option>Electricity / Water / Rent</option>
+              <option>Zomato / Swiggy / Ads</option>
+              <option>Repairs & Cleaning</option>
+              <option>Miscellaneous Petty Cash</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Item / Description</label>
+            <input type="text" id="expItem" placeholder="e.g., 10L Full Cream Milk, Coriander" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Amount (₹)</label>
+              <input type="number" step="0.01" id="expAmount" placeholder="0.00" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Paid Via</label>
+              <select id="expMode" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white">
+                <option value="Cash">Cash Drawer</option>
+                <option value="UPI">UPI / QR</option>
+                <option value="Bank">Bank / Card</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (Optional)</label>
+            <input type="text" id="expNotes" placeholder="Bill # or vendor name" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
+            Save Expense Entry
+          </button>
+        </form>
+      </div>
+
+      <!-- Expense List -->
+      <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-wrap gap-2 justify-between items-center">
+          <input type="text" id="searchExpense" oninput="renderExpenses()" placeholder="Search item, category, or note..." class="px-3 py-2 text-xs border border-slate-300 rounded-xl w-full sm:w-64" />
+          <select id="filterMode" onchange="renderExpenses()" class="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+            <option value="ALL">All Payment Modes</option>
+            <option value="Cash">Cash Drawer</option>
+            <option value="UPI">UPI / QR</option>
+            <option value="Bank">Bank / Card</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">Date</th>
+                <th class="px-4 py-3">Item & Category</th>
+                <th class="px-4 py-3">Mode</th>
+                <th class="px-4 py-3 text-right">Amount</th>
+                <th class="px-4 py-3 text-right owner-only">Action</th>
+              </tr>
+            </thead>
+            <tbody id="expenseTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: VENDOR KHATA -->
+    <section id="viewVendors" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Vendor List -->
+      <div class="lg:col-span-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-4 h-fit">
+        <h2 class="font-bold text-base"><i class="fa-solid fa-users text-amber-500 mr-1.5"></i> Suppliers / Vendors</h2>
+        <form onsubmit="addVendor(event)" class="flex gap-2">
+          <input type="text" id="newVendorName" placeholder="Supplier Name (e.g. Sharma Dairy)" required class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl" />
+          <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-3 py-2 rounded-xl text-xs">+ Add</button>
+        </form>
+        <div id="vendorList" class="divide-y divide-slate-100 max-h-96 overflow-y-auto"></div>
+      </div>
+
+      <!-- Selected Vendor Ledger -->
+      <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div id="noVendorSelected" class="text-center py-16 text-slate-400 text-sm">
+          <i class="fa-solid fa-hand-pointer text-3xl mb-2 block"></i>
+          Select or add a supplier on the left to record bills and payments.
+        </div>
+
+        <div id="vendorDetailPanel" class="hidden space-y-4">
+          <div class="flex flex-wrap justify-between items-center border-b border-slate-200 pb-4 gap-3">
+            <div>
+              <h3 id="activeVendorName" class="text-xl font-extrabold text-slate-900">Vendor Name</h3>
+              <p id="activeVendorStatus" class="text-xs font-semibold mt-0.5">Settled</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="openKhataModal('GOT')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+                + You Got (Goods / Bill)
+              </button>
+              <button onclick="openKhataModal('GAVE')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl">
+                - You Gave (Payment)
+              </button>
+            </div>
+          </div>
+
+          <!-- Entry Box -->
+          <form id="khataEntryBox" onsubmit="saveKhataEntry(event)" class="hidden bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input type="hidden" id="khataType" />
+            <div>
+              <label class="block text-xs font-semibold mb-1">Date</label>
+              <input type="date" id="khataDate" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label id="khataAmountLabel" class="block text-xs font-semibold mb-1">Amount (₹)</label>
+              <input type="number" step="0.01" id="khataAmount" required placeholder="0.00" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Note / Bill #</label>
+              <input type="text" id="khataNote" placeholder="e.g., Paneer 5kg / UPI paid" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div class="flex items-end gap-2">
+              <button type="submit" class="flex-1 bg-slate-900 text-white text-xs font-bold py-2 rounded-lg">Save</button>
+              <button type="button" onclick="document.getElementById('khataEntryBox').classList.add('hidden')" class="px-3 py-2 text-xs bg-slate-200 rounded-lg font-semibold">Cancel</button>
+            </div>
+          </form>
+
+          <!-- Transactions Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-2.5">Date</th>
+                  <th class="px-4 py-2.5">Details</th>
+                  <th class="px-4 py-2.5 text-right text-emerald-700">You Got (+)</th>
+                  <th class="px-4 py-2.5 text-right text-rose-700">You Gave (-)</th>
+                  <th class="px-4 py-2.5 text-right owner-only">Del</th>
+                </tr>
+              </thead>
+              <tbody id="khataTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let state = JSON.parse(localStorage.getItem('rasoikhata_v1')) || {
+      role: 'owner',
+      expenses: [],
+      vendors: []
+    };
+    let selectedVendorId = null;
+
+    function saveState() {
+      localStorage.setItem('rasoikhata_v1', JSON.stringify(state));
+      refreshAll();
+    }
+
+    function todayISO() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function fmtINR(n) {
+      return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function setRole(role) {
+      state.role = role;
+      saveState();
+    }
+
+    function switchTab(tab) {
+      document.getElementById('viewExpenses').classList.toggle('hidden', tab !== 'expenses');
+      document.getElementById('viewVendors').classList.toggle('hidden', tab !== 'vendors');
+      document.getElementById('tabExpenses').className = tab === 'expenses'
+        ? 'px-5 py-3 text-sm font-bold border-b-2 border-amber-500 text-slate-900'
+        : 'px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+      document.getElementById('tabVendors').className = tab === 'vendors'
+        ? 'px-5 py-3 text-sm font-bold border-b-2 border-amber-500 text-slate-900'
+        : 'px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+    }
+
+    function saveExpense(e) {
+      e.preventDefault();
+      const id = document.getElementById('expId').value;
+      const entry = {
+        id: id || Date.now().toString(),
+        date: document.getElementById('expDate').value,
+        category: document.getElementById('expCategory').value,
+        item: document.getElementById('expItem').value.trim(),
+        amount: parseFloat(document.getElementById('expAmount').value),
+        mode: document.getElementById('expMode').value,
+        notes: document.getElementById('expNotes').value.trim()
+      };
+      if (id) {
+        state.expenses = state.expenses.map(x => x.id === id ? entry : x);
+      } else {
+        state.expenses.unshift(entry);
+      }
+      e.target.reset();
+      document.getElementById('expId').value = '';
+      document.getElementById('expDate').value = todayISO();
+      saveState();
+    }
+
+    function editExpense(id) {
+      const x = state.expenses.find(e => e.id === id);
+      if (!x) return;
+      document.getElementById('expId').value = x.id;
+      document.getElementById('expDate').value = x.date;
+      document.getElementById('expCategory').value = x.category;
+      document.getElementById('expItem').value = x.item;
+      document.getElementById('expAmount').value = x.amount;
+      document.getElementById('expMode').value = x.mode;
+      document.getElementById('expNotes').value = x.notes;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteExpense(id) {
+      if (!confirm('Delete this expense entry?')) return;
+      state.expenses = state.expenses.filter(x => x.id !== id);
+      saveState();
+    }
+
+    function addVendor(e) {
+      e.preventDefault();
+      const name = document.getElementById('newVendorName').value.trim();
+      if (!name) return;
+      const v = { id: Date.now().toString(), name, entries: [] };
+      state.vendors.unshift(v);
+      selectedVendorId = v.id;
+      e.target.reset();
+      saveState();
+    }
+
+    function selectVendor(id) {
+      selectedVendorId = id;
+      refreshAll();
+    }
+
+    function openKhataModal(type) {
+      document.getElementById('khataEntryBox').classList.remove('hidden');
+      document.getElementById('khataType').value = type;
+      document.getElementById('khataDate').value = todayISO();
+      document.getElementById('khataAmountLabel').textContent = type === 'GOT' ? 'Goods Received (₹)' : 'Payment Made (₹)';
+    }
+
+    function saveKhataEntry(e) {
+      e.preventDefault();
+      const v = state.vendors.find(x => x.id === selectedVendorId);
+      if (!v) return;
+      v.entries.unshift({
+        id: Date.now().toString(),
+        type: document.getElementById('khataType').value,
+        date: document.getElementById('khataDate').value,
+        amount: parseFloat(document.getElementById('khataAmount').value),
+        note: document.getElementById('khataNote').value.trim()
+      });
+      e.target.reset();
+      document.getElementById('khataEntryBox').classList.add('hidden');
+      saveState();
+    }
+
+    function deleteKhataEntry(entryId) {
+      if (!confirm('Delete this vendor entry?')) return;
+      const v = state.vendors.find(x => x.id === selectedVendorId);
+      if (v) v.entries = v.entries.filter(e => e.id !== entryId);
+      saveState();
+    }
+
+    function vendorBalance(v) {
+      return v.entries.reduce((acc, e) => acc + (e.type === 'GOT' ? e.amount : -e.amount), 0);
+    }
+
+    function renderExpenses() {
+      const q = document.getElementById('searchExpense').value.toLowerCase();
+      const mode = document.getElementById('filterMode').value;
+      const filtered = state.expenses.filter(x =>
+        (mode === 'ALL' || x.mode === mode) &&
+        (x.item.toLowerCase().includes(q) || x.category.toLowerCase().includes(q) || x.notes.toLowerCase().includes(q))
+      );
+      document.getElementById('expenseTableBody').innerHTML = filtered.length ? filtered.map(x => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${x.date}</td>
+          <td class="px-4 py-3">
+            <div class="font-bold text-slate-900">${x.item}</div>
+            <div class="text-xs text-slate-500">${x.category} ${x.notes ? '• ' + x.notes : ''}</div>
+          </td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">${x.mode}</span></td>
+          <td class="px-4 py-3 text-right font-extrabold tabular-nums">${fmtINR(x.amount)}</td>
+          <td class="px-4 py-3 text-right owner-only whitespace-nowrap">
+            <button onclick="editExpense('${x.id}')" class="text-slate-400 hover:text-amber-600 mr-2"><i class="fa-solid fa-pen"></i></button>
+            <button onclick="deleteExpense('${x.id}')" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="text-center py-8 text-xs text-slate-400">No expenses logged yet.</td></tr>`;
+    }
+
+    function renderVendors() {
+      document.getElementById('vendorList').innerHTML = state.vendors.map(v => {
+        const bal = vendorBalance(v);
+        const active = v.id === selectedVendorId ? 'bg-amber-50 border-l-4 border-amber-500' : 'hover:bg-slate-50';
+        return `
+          <div onclick="selectVendor('${v.id}')" class="p-3 cursor-pointer flex justify-between items-center ${active}">
+            <div>
+              <div class="font-bold text-sm text-slate-900">${v.name}</div>
+              <div class="text-[11px] text-slate-400">${v.entries.length} entries</div>
+            </div>
+            <div class="text-right tabular-nums">
+              <div class="text-xs font-extrabold ${bal > 0 ? 'text-rose-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-400'}">${fmtINR(Math.abs(bal))}</div>
+              <div class="text-[10px] text-slate-400">${bal > 0 ? 'You Give' : bal < 0 ? 'You Get' : 'Settled'}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const activeVendor = state.vendors.find(v => v.id === selectedVendorId);
+      document.getElementById('noVendorSelected').classList.toggle('hidden', !!activeVendor);
+      document.getElementById('vendorDetailPanel').classList.toggle('hidden', !activeVendor);
+
+      if (activeVendor) {
+        const bal = vendorBalance(activeVendor);
+        document.getElementById('activeVendorName').textContent = activeVendor.name;
+        document.getElementById('activeVendorStatus').textContent =
+          bal > 0 ? `Net Payable (You Give): ${fmtINR(bal)}` :
+          bal < 0 ? `Net Advance (You Get): ${fmtINR(Math.abs(bal))}` : 'Account Settled (₹0)';
+        document.getElementById('activeVendorStatus').className =
+          `text-xs font-bold mt-0.5 ${bal > 0 ? 'text-rose-600' : bal < 0 ? 'text-emerald-600' : 'text-slate-500'}`;
+
+        document.getElementById('khataTableBody').innerHTML = activeVendor.entries.map(e => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 text-xs text-slate-500">${e.date}</td>
+            <td class="px-4 py-2.5 text-xs font-medium text-slate-800">${e.note || (e.type === 'GOT' ? 'Goods Purchased' : 'Payment Sent')}</td>
+            <td class="px-4 py-2.5 text-right font-bold text-emerald-700 tabular-nums">${e.type === 'GOT' ? fmtINR(e.amount) : '-'}</td>
+            <td class="px-4 py-2.5 text-right font-bold text-rose-700 tabular-nums">${e.type === 'GAVE' ? fmtINR(e.amount) : '-'}</td>
+            <td class="px-4 py-2.5 text-right owner-only">
+              <button onclick="deleteKhataEntry('${e.id}')" class="text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function refreshAll() {
+      const today = todayISO();
+      const monthPrefix = today.slice(0, 7);
+      let todaySum = 0, monthSum = 0, cash = 0, upi = 0, bank = 0;
+
+      state.expenses.forEach(x => {
+        if (x.date === today) todaySum += x.amount;
+        if (x.date.startsWith(monthPrefix)) monthSum += x.amount;
+        if (x.mode === 'Cash') cash += x.amount;
+        if (x.mode === 'UPI') upi += x.amount;
+        if (x.mode === 'Bank') bank += x.amount;
+      });
+
+      let payable = 0, receivable = 0;
+      state.vendors.forEach(v => {
+        const b = vendorBalance(v);
+        if (b > 0) payable += b;
+        if (b < 0) receivable += Math.abs(b);
+      });
+
+      document.getElementById('statTodayExpense').textContent = fmtINR(todaySum);
+      document.getElementById('statMonthExpense').textContent = `This Month: ${fmtINR(monthSum)}`;
+      document.getElementById('statTotalPayable').textContent = fmtINR(payable);
+      document.getElementById('statTotalReceivable').textContent = fmtINR(receivable);
+      document.getElementById('statModeCash').textContent = fmtINR(cash);
+      document.getElementById('statModeUPI').textContent = fmtINR(upi);
+      document.getElementById('statModeBank').textContent = fmtINR(bank);
+
+      const isOwner = state.role === 'owner';
+      document.getElementById('btnRoleOwner').className = isOwner ? 'px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 transition' : 'px-3 py-1.5 rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('btnRoleCashier').className = !isOwner ? 'px-3 py-1.5 rounded-md bg-amber-500 text-slate-950 transition' : 'px-3 py-1.5 rounded-md text-slate-300 hover:text-white transition';
+
+      renderExpenses();
+      renderVendors();
+      document.querySelectorAll('.owner-only').forEach(el => el.classList.toggle('hidden', !isOwner));
+    }
+
+    function exportCSV() {
+      const rows = [['Type', 'Date', 'Category/Vendor', 'Item/Note', 'Mode', 'Amount']];
+      state.expenses.forEach(x => rows.push(['Expense', x.date, x.category, x.item, x.mode, x.amount]));
+      state.vendors.forEach(v => v.entries.forEach(e => rows.push([e.type === 'GOT' ? 'Vendor Bill' : 'Vendor Paid', e.date, v.name, e.note, 'Ledger', e.amount])));
+      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `RasoiKhata_${todayISO()}.csv`;
+      a.click();
+    }
+
+    function backupJSON() {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+      a.download = `RasoiKhata_Backup_${todayISO()}.json`;
+      a.click();
+    }
+
+    function restoreJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          state = JSON.parse(e.target.result);
+          saveState();
+          alert('Backup restored successfully!');
+        } catch {
+          alert('Invalid backup file.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    document.getElementById('expDate').value = todayISO();
+    refreshAll();
+  </script>
+</body>
+</html>
