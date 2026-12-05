@@ -70,7 +70,7 @@
         </div>
         <div>
           <h1 class="font-extrabold text-lg leading-tight">RasoiKhata</h1>
-          <p id="syncStatus" class="text-xs text-amber-400"><i class="fa-solid fa-cloud mr-1"></i> Local Ready (Add Firebase keys for cloud)</p>
+          <p id="syncStatus" class="text-xs text-amber-400"><i class="fa-solid fa-cloud mr-1"></i> Connecting Supabase...</p>
         </div>
       </div>
 
@@ -292,7 +292,7 @@
   </main>
 
   <script>
-    let activeRole = null; // 'owner' | 'manager' | null
+    let activeRole = null;
     let activeTab = 'expenses';
     let selectedVendorId = null;
 
@@ -720,41 +720,66 @@
   </script>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-    const firebaseConfig = {
-      apiKey: "PASTE_API_KEY",
-      authDomain: "PASTE_AUTH_DOMAIN",
-      projectId: "PASTE_PROJECT_ID",
-      storageBucket: "PASTE_STORAGE_BUCKET",
-      messagingSenderId: "PASTE_MESSAGING_SENDER_ID",
-      appId: "PASTE_APP_ID"
+    const SUPABASE_URL = "https://wbjxknndbiagfbhtmyrf.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_VT9mzVK5kgRgmf57f5pFww_CpLu8SU7";
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function loadInitialCloudState() {
+      const el = document.getElementById("syncStatus");
+      const { data, error } = await supabase
+        .from("rasoikhata_state")
+        .select("data")
+        .eq("id", "main_ledger")
+        .single();
+
+      if (!error && data && data.data && Object.keys(data.data).length > 0) {
+        window.__rasoikhataApplyCloud(data.data);
+        if (el) {
+          el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>';
+        }
+      } else if (!error && el) {
+        el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>';
+      }
+    }
+
+    window.__rasoikhataPushCloud = async function (latestState) {
+      const el = document.getElementById("syncStatus");
+      const { error } = await supabase
+        .from("rasoikhata_state")
+        .upsert({
+          id: "main_ledger",
+          data: latestState,
+          updated_at: new Date().toISOString()
+        });
+
+      if (!error && el) {
+        el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>';
+      }
     };
 
-    if (!firebaseConfig.apiKey.startsWith("PASTE_")) {
-      try {
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-        const cloudDocRef = doc(db, "rasoikhata_data", "main_ledger");
-
-        window.__rasoikhataPushCloud = async function(latestState) {
-          try {
-            await setDoc(cloudDocRef, latestState);
-            const el = document.getElementById('syncStatus');
-            if (el) el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Synced Live</span>';
-          } catch (_) {}
-        };
-
-        onSnapshot(cloudDocRef, (snap) => {
-          const el = document.getElementById('syncStatus');
-          if (snap.exists()) {
-            window.__rasoikhataApplyCloud(snap.data());
-            if (el) el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Synced Live</span>';
+    supabase
+      .channel("rasoikhata-ledger-sync")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "rasoikhata_state",
+          filter: "id=eq.main_ledger"
+        },
+        (payload) => {
+          const nextData = payload.new && payload.new.data;
+          if (nextData) {
+            window.__rasoikhataApplyCloud(nextData);
           }
-        });
-      } catch (_) {}
-    }
+        }
+      )
+      .subscribe();
+
+    loadInitialCloudState();
   </script>
 </body>
 </html>
