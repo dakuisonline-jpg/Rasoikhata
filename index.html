@@ -719,23 +719,10 @@
     refreshAll();
   </script>
 
-  <script type="module">
-    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-    const SUPABASE_URL = "https://wbjxknndbiagfbhtmyrf.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_VT9mzVK5kgRgmf57f5pFww_CpLu8SU7";
-
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    async function loadInitialCloudState() {
-      const el = document.getElementById("syncStatus");
-      const { data, error } = await supabase
-        .from("rasoikhata_state")
-        .select("data")
-        <script>
+  <script>
     (function () {
       const SUPABASE_URL = "https://wbjxknndbiagfbhtmyrf.supabase.co";
-      const SUPABASE_KEY = "sb_publishable_VT9mzVK5kgRgmf57f5pFww_CpLu8SU7";
+      const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indianhrbm5kYmlhZ2ZiaHRtd3JmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTEzNjAsImV4cCI6MjExMTk2NzM2MH0.qrRJl25I3eYZZi8k4Nbqic4jFJSge9Tm0zWUxpDJaUw";
       const REST_URL = `${SUPABASE_URL}/rest/v1/rasoikhata_state?id=eq.main_ledger`;
 
       const headers = {
@@ -745,18 +732,23 @@
         "Prefer": "return=representation"
       };
 
-      function setSyncLabel(html) {
+      function setSyncLabel(text, colorClass = "text-emerald-400", icon = "fa-cloud-check") {
         const el = document.getElementById("syncStatus");
-        if (el) el.innerHTML = html;
+        if (el) {
+          el.innerHTML = `<i class="fa-solid ${icon} mr-1 ${colorClass}"></i> <span class="${colorClass}">${text}</span>`;
+        }
       }
 
       async function pullFromSupabase() {
         try {
-          const res = await fetch(`${REST_URL}&select=data`, { headers });
+          const res = await fetch(`${REST_URL}&select=data`, {
+            method: "GET",
+            headers,
+            cache: "no-store"
+          });
           if (!res.ok) {
-            const errText = await res.text();
-            setSyncLabel(`<i class="fa-solid fa-triangle-exclamation mr-1 text-rose-400"></i> <span class="text-rose-400">Sync Error (${res.status})</span>`);
-            console.error("Supabase pull failed:", res.status, errText);
+            const errBody = await res.text();
+            setSyncLabel(`HTTP ${res.status}: ${errBody.slice(0, 40)}`, "text-rose-400", "fa-triangle-exclamation");
             return;
           }
           const rows = await res.json();
@@ -765,10 +757,9 @@
           } else {
             await window.__rasoikhataPushCloud(state);
           }
-          setSyncLabel('<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>');
+          setSyncLabel("Supabase Live Sync", "text-emerald-400", "fa-cloud-check");
         } catch (err) {
-          setSyncLabel('<i class="fa-solid fa-triangle-exclamation mr-1 text-amber-400"></i> <span class="text-amber-400">Offline / Retrying...</span>');
-          console.error("Supabase network error:", err);
+          setSyncLabel(`Offline: ${err.message || "Retrying"}`, "text-amber-400", "fa-triangle-exclamation");
         }
       }
 
@@ -784,15 +775,14 @@
           });
 
           if (!patchRes.ok) {
-            const errText = await patchRes.text();
-            setSyncLabel(`<i class="fa-solid fa-triangle-exclamation mr-1 text-rose-400"></i> <span class="text-rose-400">Save Error (${patchRes.status})</span>`);
-            console.error("Supabase push failed:", patchRes.status, errText);
+            const errBody = await patchRes.text();
+            setSyncLabel(`Save ${patchRes.status}: ${errBody.slice(0, 40)}`, "text-rose-400", "fa-triangle-exclamation");
             return;
           }
 
           const updatedRows = await patchRes.json();
           if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
-            await fetch(`${SUPABASE_URL}/rest/v1/rasoikhata_state`, {
+            const postRes = await fetch(`${SUPABASE_URL}/rest/v1/rasoikhata_state`, {
               method: "POST",
               headers,
               body: JSON.stringify({
@@ -801,11 +791,16 @@
                 updated_at: new Date().toISOString()
               })
             });
+            if (!postRes.ok) {
+              const postErr = await postRes.text();
+              setSyncLabel(`Insert ${postRes.status}: ${postErr.slice(0, 40)}`, "text-rose-400", "fa-triangle-exclamation");
+              return;
+            }
           }
 
-          setSyncLabel('<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>');
+          setSyncLabel("Supabase Live Sync", "text-emerald-400", "fa-cloud-check");
         } catch (err) {
-          console.error("Supabase push network error:", err);
+          setSyncLabel(`Push failed: ${err.message || "Network"}`, "text-rose-400", "fa-triangle-exclamation");
         }
       };
 
