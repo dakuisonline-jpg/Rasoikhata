@@ -732,54 +732,86 @@
       const { data, error } = await supabase
         .from("rasoikhata_state")
         .select("data")
-        .eq("id", "main_ledger")
-        .single();
+        <script>
+    (function () {
+      const SUPABASE_URL = "https://wbjxknndbiagfbhtmyrf.supabase.co";
+      const SUPABASE_KEY = "sb_publishable_VT9mzVK5kgRgmf57f5pFww_CpLu8SU7";
+      const REST_URL = `${SUPABASE_URL}/rest/v1/rasoikhata_state?id=eq.main_ledger`;
 
-      if (!error && data && data.data && Object.keys(data.data).length > 0) {
-        window.__rasoikhataApplyCloud(data.data);
-        if (el) {
-          el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>';
-        }
-      } else if (!error && el) {
-        el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>';
+      const headers = {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation"
+      };
+
+      function setSyncLabel(html) {
+        const el = document.getElementById("syncStatus");
+        if (el) el.innerHTML = html;
       }
-    }
 
-    window.__rasoikhataPushCloud = async function (latestState) {
-      const el = document.getElementById("syncStatus");
-      const { error } = await supabase
-        .from("rasoikhata_state")
-        .upsert({
-          id: "main_ledger",
-          data: latestState,
-          updated_at: new Date().toISOString()
-        });
-
-      if (!error && el) {
-        el.innerHTML = '<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>';
-      }
-    };
-
-    supabase
-      .channel("rasoikhata-ledger-sync")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "rasoikhata_state",
-          filter: "id=eq.main_ledger"
-        },
-        (payload) => {
-          const nextData = payload.new && payload.new.data;
-          if (nextData) {
-            window.__rasoikhataApplyCloud(nextData);
+      async function pullFromSupabase() {
+        try {
+          const res = await fetch(`${REST_URL}&select=data`, { headers });
+          if (!res.ok) {
+            const errText = await res.text();
+            setSyncLabel(`<i class="fa-solid fa-triangle-exclamation mr-1 text-rose-400"></i> <span class="text-rose-400">Sync Error (${res.status})</span>`);
+            console.error("Supabase pull failed:", res.status, errText);
+            return;
           }
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0 && rows[0].data && Object.keys(rows[0].data).length > 0) {
+            window.__rasoikhataApplyCloud(rows[0].data);
+          } else {
+            await window.__rasoikhataPushCloud(state);
+          }
+          setSyncLabel('<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>');
+        } catch (err) {
+          setSyncLabel('<i class="fa-solid fa-triangle-exclamation mr-1 text-amber-400"></i> <span class="text-amber-400">Offline / Retrying...</span>');
+          console.error("Supabase network error:", err);
         }
-      )
-      .subscribe();
+      }
 
-    loadInitialCloudState();
+      window.__rasoikhataPushCloud = async function (latestState) {
+        try {
+          const patchRes = await fetch(REST_URL, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({
+              data: latestState,
+              updated_at: new Date().toISOString()
+            })
+          });
+
+          if (!patchRes.ok) {
+            const errText = await patchRes.text();
+            setSyncLabel(`<i class="fa-solid fa-triangle-exclamation mr-1 text-rose-400"></i> <span class="text-rose-400">Save Error (${patchRes.status})</span>`);
+            console.error("Supabase push failed:", patchRes.status, errText);
+            return;
+          }
+
+          const updatedRows = await patchRes.json();
+          if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+            await fetch(`${SUPABASE_URL}/rest/v1/rasoikhata_state`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                id: "main_ledger",
+                data: latestState,
+                updated_at: new Date().toISOString()
+              })
+            });
+          }
+
+          setSyncLabel('<i class="fa-solid fa-cloud-check mr-1 text-emerald-400"></i> <span class="text-emerald-400">Supabase Live Sync</span>');
+        } catch (err) {
+          console.error("Supabase push network error:", err);
+        }
+      };
+
+      pullFromSupabase();
+      setInterval(pullFromSupabase, 5000);
+    })();
   </script>
 </body>
 </html>
