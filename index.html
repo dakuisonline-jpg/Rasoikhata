@@ -717,20 +717,11 @@
     });
     document.getElementById('expDate').value = todayISO();
     refreshAll();
-  </script>
-
   <script>
     (function () {
       const SUPABASE_URL = "https://wbjxknndbiagfbhtmyrf.supabase.co";
       const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indianhrbm5kYmlhZ2ZiaHRtd3JmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTEzNjAsImV4cCI6MjExMTk2NzM2MH0.qrRJl25I3eYZZi8k4Nbqic4jFJSge9Tm0zWUxpDJaUw";
-      const REST_URL = `${SUPABASE_URL}/rest/v1/rasoikhata_state?id=eq.main_ledger`;
-
-      const headers = {
-        "apikey": SUPABASE_KEY,
-        "Authorization": `Bearer ${SUPABASE_KEY}`,
-        "Content-Type": "application/json",
-        "Prefer": "return=representation"
-      };
+      const REST_URL = `${SUPABASE_URL}/rest/v1/rasoikhata_state?id=eq.main_ledger&select=data`;
 
       function setSyncLabel(text, colorClass = "text-emerald-400", icon = "fa-cloud-check") {
         const el = document.getElementById("syncStatus");
@@ -739,74 +730,92 @@
         }
       }
 
+      function xhrRequest(method, url, bodyObj) {
+        return new Promise((resolve, reject) => {
+          try {
+            const xhr = new XMLHttpRequest();
+            xhr.open(method, url, true);
+            xhr.timeout = 10000;
+            xhr.setRequestHeader("apikey", SUPABASE_KEY);
+            xhr.setRequestHeader("Authorization", "Bearer " + SUPABASE_KEY);
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.setRequestHeader("Prefer", "return=representation");
+
+            xhr.onload = function () {
+              resolve({
+                ok: xhr.status >= 200 && xhr.status < 300,
+                status: xhr.status,
+                text: xhr.responseText || ""
+              });
+            };
+            xhr.onerror = function () {
+              reject(new Error("XHR network/CORS error (status " + xhr.status + ")"));
+            };
+            xhr.ontimeout = function () {
+              reject(new Error("XHR timeout"));
+            };
+            xhr.send(bodyObj ? JSON.stringify(bodyObj) : null);
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+
       async function pullFromSupabase() {
+        setSyncLabel("Checking Supabase...", "text-amber-400", "fa-rotate");
         try {
-          const res = await fetch(`${REST_URL}&select=data`, {
-            method: "GET",
-            headers,
-            cache: "no-store"
-          });
+          const res = await xhrRequest("GET", REST_URL, null);
           if (!res.ok) {
-            const errBody = await res.text();
-            setSyncLabel(`HTTP ${res.status}: ${errBody.slice(0, 40)}`, "text-rose-400", "fa-triangle-exclamation");
+            setSyncLabel(`ERR ${res.status}: ${res.text.slice(0, 35)}`, "text-rose-400", "fa-triangle-exclamation");
             return;
           }
-          const rows = await res.json();
+          const rows = JSON.parse(res.text || "[]");
           if (Array.isArray(rows) && rows.length > 0 && rows[0].data && Object.keys(rows[0].data).length > 0) {
-            window.__rasoikhataApplyCloud(rows[0].data);
-          } else {
+            if (typeof window.__rasoikhataApplyCloud === "function") {
+              window.__rasoikhataApplyCloud(rows[0].data);
+            }
+          } else if (typeof state !== "undefined" && typeof window.__rasoikhataPushCloud === "function") {
             await window.__rasoikhataPushCloud(state);
           }
           setSyncLabel("Supabase Live Sync", "text-emerald-400", "fa-cloud-check");
         } catch (err) {
-          setSyncLabel(`Offline: ${err.message || "Retrying"}`, "text-amber-400", "fa-triangle-exclamation");
+          setSyncLabel(err.message || "XHR failed", "text-rose-400", "fa-triangle-exclamation");
         }
       }
 
       window.__rasoikhataPushCloud = async function (latestState) {
         try {
-          const patchRes = await fetch(REST_URL, {
-            method: "PATCH",
-            headers,
-            body: JSON.stringify({
-              data: latestState,
-              updated_at: new Date().toISOString()
-            })
+          const patchUrl = `${SUPABASE_URL}/rest/v1/rasoikhata_state?id=eq.main_ledger`;
+          const patchRes = await xhrRequest("PATCH", patchUrl, {
+            data: latestState,
+            updated_at: new Date().toISOString()
           });
 
           if (!patchRes.ok) {
-            const errBody = await patchRes.text();
-            setSyncLabel(`Save ${patchRes.status}: ${errBody.slice(0, 40)}`, "text-rose-400", "fa-triangle-exclamation");
+            setSyncLabel(`Save ${patchRes.status}: ${patchRes.text.slice(0, 35)}`, "text-rose-400", "fa-triangle-exclamation");
             return;
           }
 
-          const updatedRows = await patchRes.json();
-          if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
-            const postRes = await fetch(`${SUPABASE_URL}/rest/v1/rasoikhata_state`, {
-              method: "POST",
-              headers,
-              body: JSON.stringify({
-                id: "main_ledger",
-                data: latestState,
-                updated_at: new Date().toISOString()
-              })
+          const updated = JSON.parse(patchRes.text || "[]");
+          if (!Array.isArray(updated) || updated.length === 0) {
+            await xhrRequest("POST", `${SUPABASE_URL}/rest/v1/rasoikhata_state`, {
+              id: "main_ledger",
+              data: latestState,
+              updated_at: new Date().toISOString()
             });
-            if (!postRes.ok) {
-              const postErr = await postRes.text();
-              setSyncLabel(`Insert ${postRes.status}: ${postErr.slice(0, 40)}`, "text-rose-400", "fa-triangle-exclamation");
-              return;
-            }
           }
 
           setSyncLabel("Supabase Live Sync", "text-emerald-400", "fa-cloud-check");
         } catch (err) {
-          setSyncLabel(`Push failed: ${err.message || "Network"}`, "text-rose-400", "fa-triangle-exclamation");
+          setSyncLabel(err.message || "Push failed", "text-rose-400", "fa-triangle-exclamation");
         }
       };
 
-      pullFromSupabase();
-      setInterval(pullFromSupabase, 5000);
+      setTimeout(pullFromSupabase, 300);
+      setInterval(pullFromSupabase, 6000);
     })();
   </script>
 </body>
 </html>
+
+ 
